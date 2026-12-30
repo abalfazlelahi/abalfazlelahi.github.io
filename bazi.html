@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>عملیات قهرمان - خیابان POV</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:Tahoma,Arial,sans-serif;touch-action:none}canvas{display:block;width:100%;height:100%;background:#7db6ce}.hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;z-index:2;pointer-events:none}.pill{background:linear-gradient(145deg,#17232de8,#080f16e8);border:1px solid #ffffff45;border-radius:11px;padding:7px 9px;font-size:12px;box-shadow:0 4px 14px #0007;backdrop-filter:blur(5px)}.overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:#07111dbb;z-index:5}.panel{width:min(440px,100%);background:linear-gradient(145deg,#29495d,#142a3b);border:1px solid #ffffff38;border-radius:22px;padding:24px 20px;text-align:center;box-shadow:0 20px 60px #0009}.panel h1{font-size:28px;margin:0 0 10px;color:#ffe082}.panel p{line-height:1.9;color:#e0edf3;font-size:14px}.btn{border:0;border-radius:14px;padding:13px 25px;background:#ffca55;color:#30220a;font-weight:bold;font-size:17px;margin-top:8px}.hidden{display:none!important}.controls{position:fixed;bottom:16px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:end;z-index:3;pointer-events:none}.pad{display:flex;align-items:end;gap:9px;pointer-events:auto}.ctrl,.fire{border:1px solid #ffffff88;background:linear-gradient(145deg,#294d66ed,#102638ed);color:#fff;box-shadow:0 5px 16px #0008,inset 0 1px 0 #ffffff35;border-radius:18px;font-size:23px;touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .08s,filter .08s}.ctrl{width:66px;height:66px;font-weight:bold}.ctrl:active,.ctrl.pressed{background:linear-gradient(145deg,#4a91b5,#1e4b68);transform:scale(.94);filter:brightness(1.2)}.fire{width:88px;height:88px;border-radius:50%;font-size:16px;font-weight:900;background:radial-gradient(circle at 35% 25%,#ff9b83,#dc4545 58%,#8d202c);border:2px solid #ffd1c6;box-shadow:0 0 0 5px #ff5b5b28,0 7px 20px #0009,inset 0 2px 5px #ffffff66;pointer-events:auto}.fire:active,.fire.pressed{transform:scale(.93);filter:brightness(1.25)}.hint{position:fixed;bottom:112px;left:12px;right:12px;text-align:center;color:#fff;font-size:11px;text-shadow:0 1px 5px #000;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud"><div class="pill">⭐ امتیاز: <b id="score">۰</b></div><div class="pill">❤️ انرژی: <b id="health">۳</b></div><div class="pill">مرحله: <b id="wave">۱</b></div><div class="pill">🔫 گلوله: <b id="ammo">۲۰</b></div><div class="pill">👤 باقی‌مانده: <b id="remaining">۲۰</b></div></div>
+<div class="hint" id="hint">هر مرحله ۲۰ دشمن و فقط ۲۰ گلوله دارد · هدشات: ۵۰ امتیاز · بدن: ۱۵ امتیاز</div>
+<div class="controls" id="controls"><div class="pad"><button class="ctrl left" data-dir="left" aria-label="حرکت به چپ">◀</button><button class="ctrl right" data-dir="right" aria-label="حرکت به راست">▶</button></div><button class="fire" id="fire">شلیک<br>●</button></div>
+<div class="overlay" id="startScreen"><div class="panel"><h1>عملیات قهرمان</h1><p>در خیابانی فرسوده و متروکه در روشنایی روز با ۲۰ مهاجم انسانیِ بازی روبه‌رو می‌شوی. در هر مرحله دقیقاً ۲۰ گلوله داری؛ هر شلیک یک گلوله مصرف می‌کند. نشانه را روی سر یا بدن هدف بگیر: هدشات ۵۰ امتیاز و اصابت به بدن ۱۵ امتیاز دارد. برای حرکت انگشتت را روی صفحه به چپ و راست بکش و برای شلیک دکمه قرمز را لمس کن یا نگه دار.<br>این بازی آرکید و بدون نمایش صحنه‌های خشن است.</p><button class="btn" id="startBtn">شروع بازی</button></div></div>
+<div class="overlay hidden" id="endScreen"><div class="panel"><h1 id="resultTitle">پایان مأموریت!</h1><p id="resultText">امتیاز نهایی تو: <b id="finalScore">۰</b></p><button class="btn" id="againBtn">بازی دوباره</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score'),healthEl=document.getElementById('health'),waveEl=document.getElementById('wave'),ammoEl=document.getElementById('ammo'),remainingEl=document.getElementById('remaining');
+const startScreen=document.getElementById('startScreen'),endScreen=document.getElementById('endScreen'),controls=document.getElementById('controls'),hint=document.getElementById('hint');
+let w=0,h=0,score=0,health=3,wave=1,playing=false,last=0,spawnTimer=0,fireTimer=0,keys={},touch={},enemies=[],effects=[],cameraX=0,walk=0,flash=0,fireHeld=false,swipe=null,shotLine=0,ammo=20,stageTotal=20,spawned=0,kills=0,stageWon=false;
+const fa=n=>String(n).replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+function resize(){const dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+function reset(){score=0;health=3;wave=1;cameraX=0;walk=0;beginStage()}
+function beginStage(){enemies=[];effects=[];spawnTimer=.65;fireTimer=0;flash=0;shotLine=0;ammo=20;spawned=0;kills=0;stageWon=false;updateHud()}
+function updateHud(){scoreEl.textContent=fa(score);healthEl.textContent=fa(health);waveEl.textContent=fa(wave);ammoEl.textContent=fa(ammo);remainingEl.textContent=fa(Math.max(0,stageTotal-kills))}
+function spawn(){if(spawned>=stageTotal)return;const lane=(Math.floor(Math.random()*5)-2)*.43;enemies.push({x:lane+(Math.random()-.5)*.12,z:37+Math.random()*4,phase:Math.random()*6.28,hp:1,maxHp:1,hitFlash:0,walkPhase:Math.random()*6.28,seed:Math.random()});spawned++;}
+// projection is shared by drawing and hit-testing so enemies cannot become invisible or unhittable
+function project(x,z){const horizon=h*.365,depth=Math.max(0,Math.min(1,(40-z)/37)),scale=.28+depth*2.55;return {x:w/2+(x-cameraX)*w*.22*scale,y:horizon+Math.pow(depth,1.58)*h*.60,scale,depth}}
+function shoot(){
+ if(!playing||fireTimer>0||ammo<=0)return;
+ fireTimer=.30;flash=.12;shotLine=.12;ammo--;
+ const cx=w/2,cy=h*.525;let hit=-1,kind='miss',best=1e9;
+ for(let i=0;i<enemies.length;i++){
+  const e=enemies[i],p=project(e.x,e.z),sc=p.scale;
+  // هدف‌گیری آرکیدی: ناحیه‌ی سر و تنه از شکل رسم‌شده جداگانه محاسبه می‌شوند.
+  const headX=Math.abs(cx-p.x)<=10*sc+5,headY=cy>=p.y-57*sc-5&&cy<=p.y-38*sc+4;
+  const bodyX=Math.abs(cx-p.x)<=17*sc+5,bodyY=cy>=p.y-37*sc&&cy<=p.y-12*sc+4;
+  if((headX&&headY)||(bodyX&&bodyY)){
+   if(e.z<best){best=e.z;hit=i;kind=(headX&&headY)?'head':'body';}
+  }
+ }
+ effects.push({x:cx,y:cy,life:.25,hit:hit>=0,head:kind==='head'});
+ if(hit>=0){const e=enemies[hit];enemies.splice(hit,1);kills++;if(kind==='head'){score+=50;effects.push({x:cx,y:cy-34,life:.65,text:'هدشات +۵۰',head:true});}else{score+=15;effects.push({x:cx,y:cy-26,life:.55,text:'+۱۵'});} }
+ updateHud();
+ if(kills>=stageTotal){finish(true);return;}
+ if(ammo<=0){finish(false);return;}
+}
+function poly(points,fill,stroke=null,line=1){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=line;ctx.stroke();}}
+function drawBuilding(x,y,bw,bh,color,side,index){
+ // فرسودگی نما، شکستگی لبه‌ها و پنجره‌های تخته‌کوب‌شده
+ ctx.fillStyle='#18252b55';ctx.fillRect(x+5,y+7,bw,bh);
+ poly([[x,y+bh*.05],[x+bw*.08,y],[x+bw*.94,y+bh*.025],[x+bw,y+bh*.09],[x+bw,y+bh],[x,y+bh]],color);
+ ctx.fillStyle='#4b4d48';ctx.fillRect(x,y+bh*.12,bw,bh*.018);
+ let cols=Math.max(2,Math.floor(bw/31)),rows=Math.max(2,Math.floor(bh/32));
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+  let ww=Math.max(5,bw/(cols*2.45)),hh=Math.max(7,bh/(rows*2.35)),wx=x+(c+.5)*bw/cols-ww/2,wy=y+bh*.18+(r+.5)*(bh*.62)/rows-hh/2;
+  ctx.fillStyle=(r+c+index)%3===0?'#394b50':'#263940';ctx.fillRect(wx-2,wy-2,ww+4,hh+4);
+  ctx.fillStyle=(r+c)%3===0?'#8a9b91':'#51656a';ctx.fillRect(wx,wy,ww,hh);
+  ctx.fillStyle='#d2c7a355';ctx.fillRect(wx,wy,ww,Math.max(1,hh*.12));
+  if((r*3+c+index)%4===0){ctx.strokeStyle='#302f2b';ctx.lineWidth=Math.max(1,ww*.12);ctx.beginPath();ctx.moveTo(wx,wy);ctx.lineTo(wx+ww,wy+hh);ctx.moveTo(wx+ww,wy);ctx.lineTo(wx,wy+hh);ctx.stroke();}
+ }
+ // لکه‌های سیمان، ترک‌های دیوار و تابلوهای کهنه
+ ctx.strokeStyle='#343b38aa';ctx.lineWidth=Math.max(1,bw*.006);ctx.beginPath();ctx.moveTo(x+bw*.16,y+bh*.32);ctx.lineTo(x+bw*.21,y+bh*.43);ctx.lineTo(x+bw*.17,y+bh*.53);ctx.moveTo(x+bw*.72,y+bh*.25);ctx.lineTo(x+bw*.68,y+bh*.36);ctx.lineTo(x+bw*.75,y+bh*.47);ctx.stroke();
+ ctx.fillStyle='#4c4a40';ctx.fillRect(x+bw*.35,y+bh*.77,bw*.3,bh*.23);
+ if(bw>60){ctx.fillStyle='#8c795c';ctx.fillRect(x+bw*.08,y+bh*.66,bw*.84,Math.max(4,bh*.035));ctx.fillStyle='#343a39';ctx.fillRect(x+bw*.12,y+bh*.665,bw*.18,Math.max(3,bh*.025));}
+ // آوار روی لبه بام
+ ctx.fillStyle='#55534b';ctx.beginPath();ctx.moveTo(x,y+bh*.06);ctx.lineTo(x+bw*.13,y-bh*.025);ctx.lineTo(x+bw*.21,y+bh*.035);ctx.lineTo(x+bw*.34,y-bh*.018);ctx.lineTo(x+bw*.44,y+bh*.04);ctx.lineTo(x+bw*.58,y-bh*.01);ctx.lineTo(x+bw*.7,y+bh*.04);ctx.lineTo(x+bw*.82,y-bh*.015);ctx.lineTo(x+bw,y+bh*.08);ctx.lineTo(x+bw,y+bh*.12);ctx.lineTo(x,y+bh*.12);ctx.fill();
+}
+function drawStreet(){
+ const horizon=h*.355;
+ // روشنایی روز، آسمان با هاله‌ی گردوغبار دوردست
+ let sky=ctx.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,'#69a9cf');sky.addColorStop(.58,'#b7d0d5');sky.addColorStop(1,'#e1d6c1');ctx.fillStyle=sky;ctx.fillRect(0,0,w,horizon);
+ let sun=ctx.createRadialGradient(w*.78,h*.13,2,w*.78,h*.13,Math.min(w,h)*.18);sun.addColorStop(0,'#fff6d8aa');sun.addColorStop(1,'#fff6d800');ctx.fillStyle=sun;ctx.fillRect(w*.55,0,w*.45,horizon);
+ ctx.fillStyle='#fff0c8';ctx.beginPath();ctx.arc(w*.78,h*.13,Math.min(w,h)*.035,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#ffffff38';for(let i=0;i<4;i++){let x=(i*293+walk*5)%(w+120)-60,y=h*.09+(i%3)*h*.055;ctx.beginPath();ctx.ellipse(x,y,28,6,0,0,Math.PI*2);ctx.ellipse(x+17,y-3,18,7,0,0,Math.PI*2);ctx.fill();}
+ ctx.fillStyle='#6c7776';ctx.fillRect(0,horizon-4,w,12);
+ // ساختمان‌های چندطبقه با عمق، پنجره‌های شکسته و نماهای فرسوده
+ const lc=['#77736b','#897a6b','#656e6c','#9a8876','#697471','#887366'],rc=['#737a75','#8c7968','#687477','#9a8b7b','#77736b','#8b7568'];
+ for(let side of [-1,1])for(let i=0;i<7;i++){
+  let z=7+i*6.6,sc=h*.72/z,center=w/2+side*(w*.43+cameraX*sc*.075),bw=Math.min(w*.45,sc*2.9),bh=Math.min(h*.74,sc*3.2),x=side<0?center-bw:center,y=horizon-bh*.79;
+  drawBuilding(x,y,bw,bh,(side<0?lc:rc)[i%6],side,i);
+  // سایه‌ی کناری ساختمان برای حجم بیشتر
+  ctx.fillStyle='#18252b30';if(side<0)ctx.fillRect(x+bw*.91,y,bw*.09,bh);else ctx.fillRect(x,y,bw*.08,bh);
+ }
+ // پیاده‌رو و جدول‌های شکسته
+ poly([[0,horizon],[w*.185,horizon],[w*.035,h],[0,h]],'#85847b');poly([[w,horizon],[w*.815,horizon],[w*.965,h],[w,h]],'#85847b');
+ ctx.strokeStyle='#c9c1ad77';ctx.lineWidth=1;
+ for(let i=1;i<17;i++){let t=i/17,y=horizon+(h-horizon)*t*t;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w*(.185*(1-t)+.035*t),y);ctx.moveTo(w,y);ctx.lineTo(w*(.815*(1-t)+.965*t),y);ctx.stroke();}
+ // آسفالت با چند لایه‌ی رنگ و دانه‌بندی
+ ctx.beginPath();ctx.moveTo(w*.185,horizon);ctx.lineTo(w*.815,horizon);ctx.lineTo(w*1.13,h);ctx.lineTo(-w*.13,h);ctx.closePath();let road=ctx.createLinearGradient(0,horizon,0,h);road.addColorStop(0,'#656b6a');road.addColorStop(.42,'#454b4d');road.addColorStop(1,'#292f32');ctx.fillStyle=road;ctx.fill();
+ // خط کناری کم‌رنگ و خط‌کشی مرکزی فرسوده
+ ctx.strokeStyle='#c8c0a2aa';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(w*.185,horizon);ctx.lineTo(-w*.13,h);ctx.moveTo(w*.815,horizon);ctx.lineTo(w*1.13,h);ctx.stroke();
+ let phase=(walk*1.7)%1;for(let i=0;i<9;i++){let t=(i+phase)/9,y=horizon+(h-horizon)*t*t,ww=2+t*8;ctx.fillStyle='#d5c9a477';ctx.fillRect(w/2-ww/2,y,ww,Math.max(2,t*17));}
+ // ترک‌های طبیعی و شاخه‌دار آسفالت
+ ctx.lineCap='round';for(let i=0;i<10;i++){let t=.24+(i%5)*.135,x=w*(.22+(i*0.137)%0.56),y=horizon+(h-horizon)*t,sz=8+t*37;ctx.strokeStyle=i%2?'#171d20a8':'#a7a09255';ctx.lineWidth=1+t*1.4;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+sz*.18,y+sz*.32);ctx.lineTo(x-sz*.05,y+sz*.56);ctx.lineTo(x+sz*.28,y+sz*.82);ctx.moveTo(x+sz*.18,y+sz*.32);ctx.lineTo(x+sz*.52,y+sz*.42);ctx.stroke();}
+ // چاله‌های آسفالت با لبه‌ی شکسته
+ for(let i=0;i<6;i++){let t=.36+i*.095,x=w*(.24+(i*.173)%0.52),y=horizon+(h-horizon)*t,rx=4+t*19,ry=2+t*6;ctx.fillStyle='#252b2d';ctx.beginPath();ctx.ellipse(x,y,rx,ry,-.13,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#8c8a7d66';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x-1,y-1,rx*.83,ry*.65,-.13,Math.PI,Math.PI*1.9);ctx.stroke();}
+ // لکه‌ی روغن و ریزه‌سنگ‌ها
+ for(let i=0;i<42;i++){let t=.25+((i*37)%70)/100,y=horizon+(h-horizon)*t,x=(i*197%w),r=.7+t*2.3;ctx.fillStyle=i%3?'#151b1d55':'#b0a99455';ctx.beginPath();ctx.ellipse(x,y,r*1.7,r*.55,(i%5)*.3,0,Math.PI*2);ctx.fill();}
+ // آجر، بتن و قطعات سیمان در کناره‌ی خیابان
+ for(let side of [-1,1])for(let i=0;i<18;i++){let t=((i*.113+walk*.012)%1),y=horizon+(h-horizon)*(.2+t*.78),x=side<0?w*(.025+t*.145):w*(.975-t*.145),sz=2+t*17;ctx.fillStyle=['#a18c70','#5c5a50','#b1a18a','#3d4545','#777267'][i%5];ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+side*sz,y-sz*.38);ctx.lineTo(x+side*sz*1.25,y+sz*.22);ctx.lineTo(x-side*sz*.2,y+sz*.48);ctx.fill();}
+ // خودروهای متروکه‌ی کنار خیابان با شیشه و چرخ
+ for(let side of [-1,1]){let x=w/2+side*w*.31,y=horizon+h*.18;ctx.fillStyle='#252f33';ctx.beginPath();ctx.moveTo(x-side*25,y+16);ctx.lineTo(x-side*19,y+3);ctx.lineTo(x-side*10,y-5);ctx.lineTo(x+side*13,y-5);ctx.lineTo(x+side*24,y+5);ctx.lineTo(x+side*29,y+16);ctx.closePath();ctx.fill();ctx.fillStyle='#78888a';ctx.beginPath();ctx.moveTo(x-side*12,y-3);ctx.lineTo(x-side*7,y-10);ctx.lineTo(x+side*9,y-10);ctx.lineTo(x+side*16,y-3);ctx.fill();ctx.fillStyle='#1b2022';ctx.beginPath();ctx.arc(x-side*14,y+16,5,0,Math.PI*2);ctx.arc(x+side*16,y+16,5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#b7a16e';ctx.fillRect(x+side*22,y+7,4,3);}
+ // تیر چراغ و تابلوهای خیابان در پرسپکتیو
+ for(let side of [-1,1])for(let i=0;i<3;i++){let z=10+i*12,sc=h*.64/z,x=w/2+side*(w*.43+cameraX*sc*.06),base=horizon+sc*.34,top=base-sc*2.45;ctx.strokeStyle='#303c40';ctx.lineWidth=Math.max(1,sc*.035);ctx.beginPath();ctx.moveTo(x,base);ctx.lineTo(x,top);ctx.lineTo(x-side*sc*.36,top);ctx.stroke();ctx.fillStyle='#d8d0b4';ctx.beginPath();ctx.arc(x-side*sc*.36,top,Math.max(2,sc*.07),0,Math.PI*2);ctx.fill();}
+ // غبار گرم در فاصله‌ی دور، بدون مه‌آلود کردن پیش‌زمینه
+ let haze=ctx.createLinearGradient(0,horizon,0,horizon+h*.2);haze.addColorStop(0,'#e8dcc555');haze.addColorStop(1,'#e8dcc500');ctx.fillStyle=haze;ctx.fillRect(0,horizon,w,h*.2);
+}
+function drawRobot(e){
+ const p=project(e.x,e.z),sc=p.scale;if(p.depth<.012)return;
+ const bob=Math.sin(performance.now()/145+e.walkPhase)*1.0,step=Math.sin(performance.now()/125+e.walkPhase)*2.0;
+ ctx.save();ctx.translate(p.x,p.y+bob*sc);ctx.scale(sc,sc);
+ // سایه‌ی تماس با زمین
+ ctx.fillStyle='#10171977';ctx.beginPath();ctx.ellipse(0,2,19,5,0,0,Math.PI*2);ctx.fill();
+ // کفش و شلوار تاکتیکی، بدون جزئیات خشن
+ ctx.strokeStyle='#20282a';ctx.lineWidth=5.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-5,-15);ctx.lineTo(-7+step,-5);ctx.lineTo(-9+step,-1);ctx.moveTo(5,-15);ctx.lineTo(7-step,-5);ctx.lineTo(9-step,-1);ctx.stroke();
+ ctx.fillStyle='#333b3d';ctx.fillRect(-12,-5,8,4);ctx.fillRect(4,-5,8,4);
+ // کاپشن تیره و جلیقه‌ی پارچه‌ای
+ ctx.fillStyle=e.hitFlash>0?'#e6d9c8':'#3b4546';ctx.beginPath();ctx.moveTo(-8,-39);ctx.lineTo(-11,-35);ctx.lineTo(-10,-16);ctx.lineTo(10,-16);ctx.lineTo(11,-35);ctx.lineTo(7,-39);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#59615d';ctx.beginPath();ctx.moveTo(-5,-36);ctx.lineTo(0,-32);ctx.lineTo(5,-36);ctx.lineTo(6,-18);ctx.lineTo(-6,-18);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#252d2e';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(0,-32);ctx.lineTo(0,-18);ctx.stroke();
+ // بازوها
+ ctx.strokeStyle='#343d3e';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-9,-35);ctx.lineTo(-14,-25);ctx.lineTo(-12,-17);ctx.moveTo(9,-35);ctx.lineTo(14,-25);ctx.lineTo(12,-17);ctx.stroke();
+ ctx.fillStyle='#9a8068';ctx.beginPath();ctx.arc(-12,-16,2.4,0,Math.PI*2);ctx.arc(12,-16,2.4,0,Math.PI*2);ctx.fill();
+ // گردن و سر انسانی با کلاه پارچه‌ای
+ ctx.fillStyle='#b38d70';ctx.fillRect(-3,-43,6,6);
+ ctx.fillStyle='#9b775e';ctx.beginPath();ctx.ellipse(0,-49,7.3,9,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#303638';ctx.beginPath();ctx.arc(0,-52,8,Math.PI,Math.PI*2);ctx.lineTo(7,-48);ctx.lineTo(-7,-48);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#272e30';ctx.fillRect(-5,-50,10,2.5);
+ // کیف کمری و بند شانه
+ ctx.strokeStyle='#222b2c';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-6,-37);ctx.lineTo(5,-20);ctx.stroke();ctx.fillStyle='#5e5548';ctx.fillRect(-7,-22,14,4);
+ if(e.hitFlash>0){ctx.globalAlpha=Math.min(.5,e.hitFlash*2.5);ctx.fillStyle='#fff0d9';ctx.fillRect(-14,-58,28,58)}
+ ctx.restore();
+}
+function draw(){ctx.clearRect(0,0,w,h);drawStreet();let sorted=[...enemies].sort((a,b)=>b.z-a.z);for(let e of sorted)drawRobot(e);
+// سایه لبه‌های تصویر برای عمق بیشتر
+let vignette=ctx.createRadialGradient(w/2,h*.48,Math.min(w,h)*.18,w/2,h*.48,Math.max(w,h)*.72);vignette.addColorStop(0,'#00000000');vignette.addColorStop(1,'#07131b70');ctx.fillStyle=vignette;ctx.fillRect(0,0,w,h);
+// نشانه هدف وسط تصویر
+let cx=w/2,cy=h*.525;ctx.strokeStyle='#ffffffdd';ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,10,0,Math.PI*2);ctx.moveTo(cx-19,cy);ctx.lineTo(cx-7,cy);ctx.moveTo(cx+7,cy);ctx.lineTo(cx+19,cy);ctx.moveTo(cx,cy-19);ctx.lineTo(cx,cy-7);ctx.moveTo(cx,cy+7);ctx.lineTo(cx,cy+19);ctx.stroke();ctx.fillStyle='#ffdf86';ctx.fillRect(cx-1,cy-1,2,2);
+if(flash>0){ctx.fillStyle='#ffe9a177';ctx.beginPath();ctx.moveTo(cx,cy+8);ctx.lineTo(cx-28,cy+82);ctx.lineTo(cx+28,cy+82);ctx.closePath();ctx.fill()}
+if(shotLine>0){ctx.save();ctx.globalAlpha=Math.min(1,shotLine*10);ctx.strokeStyle='#ffe8a6';ctx.lineWidth=3;ctx.shadowColor='#ffbd59';ctx.shadowBlur=14;ctx.beginPath();ctx.moveTo(w*.53,h*.91);ctx.lineTo(cx,cy);ctx.stroke();ctx.restore();}
+for(let e of effects){ctx.globalAlpha=Math.min(1,e.life/.2);if(e.text){ctx.font='bold 16px Tahoma';ctx.textAlign='center';ctx.fillStyle=e.head?'#ffe27a':'#ffffff';ctx.shadowColor='#111';ctx.shadowBlur=5;ctx.fillText(e.text,e.x,e.y-(.65-e.life)*35);ctx.shadowBlur=0;}else{ctx.strokeStyle=e.hit?(e.head?'#ffe27a':'#8cffb0'):'#ffe082';ctx.lineWidth=4;ctx.beginPath();ctx.arc(e.x,e.y,22*(1-e.life/.25)+4,0,Math.PI*2);ctx.stroke();}ctx.globalAlpha=1}
+// نمای دستکش/ابزار فانتزی پایین تصویر
+ctx.fillStyle='#182c39';ctx.beginPath();ctx.moveTo(w*.42,h);ctx.lineTo(w*.46,h*.86);ctx.lineTo(w*.54,h*.86);ctx.lineTo(w*.59,h);ctx.fill();ctx.fillStyle='#4b8492';ctx.beginPath();ctx.moveTo(w*.46,h);ctx.lineTo(w*.475,h*.9);ctx.lineTo(w*.525,h*.9);ctx.lineTo(w*.55,h);ctx.fill();}
+function update(dt){if(!playing)return;fireTimer=Math.max(0,fireTimer-dt);flash=Math.max(0,flash-dt);shotLine=Math.max(0,shotLine-dt);if(fireHeld&&fireTimer<=0)shoot();if(!playing)return;let side=(keys.ArrowRight||keys.d||touch.right?1:0)-(keys.ArrowLeft||keys.a||touch.left?1:0);cameraX=Math.max(-1.55,Math.min(1.55,cameraX+side*dt*1.35));walk+=dt*.7;
+spawnTimer-=dt;if(spawnTimer<=0&&spawned<stageTotal&&enemies.length<3){spawn();spawnTimer=1.05;}for(let i=enemies.length-1;i>=0;i--){let e=enemies[i];e.hitFlash=Math.max(0,e.hitFlash-dt);e.z-=dt*(2.15+wave*.12);e.x=Math.max(-1.22,Math.min(1.22,e.x+Math.sin(performance.now()/900+e.phase)*dt*.045));if(e.z<3.2){enemies.splice(i,1);health--;updateHud();if(health<=0){finish(false);return;}}}for(let e of effects)e.life-=dt;effects=effects.filter(e=>e.life>0);if(spawned>=stageTotal&&enemies.length===0&&kills<stageTotal){finish(false)}}
+// کنترل لمسی با کشیدن انگشت روی خود صفحه: چپ/راست برای جابه‌جایی، ضربه کوتاه برای شلیک
+canvas.addEventListener('pointerdown',e=>{
+ if(!playing||e.pointerType==='mouse')return;
+ swipe={id:e.pointerId,x:e.clientX,lastX:e.clientX,moved:false};
+ try{canvas.setPointerCapture(e.pointerId)}catch(_){}
+});
+canvas.addEventListener('pointermove',e=>{
+ if(!swipe||e.pointerId!==swipe.id)return;
+ const dx=e.clientX-swipe.lastX;
+ if(Math.abs(e.clientX-swipe.x)>7)swipe.moved=true;
+ if(swipe.moved){cameraX=Math.max(-1.65,Math.min(1.65,cameraX-dx/Math.max(180,w*.42)*1.25));}
+ swipe.lastX=e.clientX;
+});
+function endSwipe(e){if(!swipe||e.pointerId!==swipe.id)return;if(!swipe.moved&&playing)shoot();swipe=null;}
+canvas.addEventListener('pointerup',endSwipe);canvas.addEventListener('pointercancel',e=>{if(swipe&&e.pointerId===swipe.id)swipe=null;});
+function loop(t){let dt=Math.min((t-last)/1000||0,.04);last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+function start(){reset();playing=true;startScreen.classList.add('hidden');endScreen.classList.add('hidden');controls.classList.remove('hidden');hint.classList.remove('hidden')}
+function finish(won=false){if(!playing)return;playing=false;stageWon=won;document.getElementById('finalScore').textContent=fa(score);document.getElementById('resultTitle').textContent=won?'مرحله با موفقیت تمام شد!':'مأموریت ناموفق شد';document.getElementById('resultText').innerHTML=won?'هر ۲۰ دشمن را از پا درآوردی!<br>امتیاز کل: <b>'+fa(score)+'</b><br>آماده‌ی مرحله بعدی هستی؟':'گلوله‌ها یا فرصتت تمام شد.<br>تعداد دشمنان شکست‌خورده: <b>'+fa(kills)+'</b> از ۲۰<br>امتیاز کل: <b>'+fa(score)+'</b>';document.getElementById('againBtn').textContent=won?'شروع مرحله بعد':'تلاش دوباره';endScreen.classList.remove('hidden')}
+function nextStage(){wave++;beginStage();playing=true;endScreen.classList.add('hidden')}
+document.getElementById('startBtn').addEventListener('click',start);document.getElementById('againBtn').addEventListener('click',()=>stageWon?nextStage():start());
+addEventListener('keydown',e=>{keys[e.key]=true;if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();if(e.key===' ')shoot()});addEventListener('keyup',e=>keys[e.key]=false);
+document.querySelectorAll('.ctrl').forEach(b=>{let d=b.dataset.dir;b.addEventListener('pointerdown',e=>{e.preventDefault();touch[d]=true;b.classList.add('pressed');try{b.setPointerCapture(e.pointerId)}catch(_){}});const release=()=>{touch[d]=false;b.classList.remove('pressed')};['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,release));});const fireBtn=document.getElementById('fire');fireBtn.addEventListener('pointerdown',e=>{e.preventDefault();fireHeld=true;fireBtn.classList.add('pressed');shoot();try{fireBtn.setPointerCapture(e.pointerId)}catch(_){}});const stopFire=()=>{fireHeld=false;fireBtn.classList.remove('pressed')};['pointerup','pointercancel','lostpointercapture','pointerleave'].forEach(ev=>fireBtn.addEventListener(ev,stopFire));
+})();
+</script>
+</body>
+</html>
